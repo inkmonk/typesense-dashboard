@@ -15,8 +15,8 @@
       </div>
     </div>
     <q-space />
-    <q-separator v-if="store.canWrite"></q-separator>
-    <q-item v-if="store.canWrite">
+    <q-separator v-if="store.canEditContent"></q-separator>
+    <q-item v-if="store.canEditContent">
       <q-item-section>
         <q-item-label>
           <q-btn

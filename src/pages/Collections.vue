@@ -24,7 +24,7 @@
             <q-btn flat round icon="sym_s_more_vert">
               <q-menu>
                 <q-item
-                  v-if="store.canWrite"
+                  v-if="store.canEditContent"
                   dense
                   clickable
                   :to="`/collection/${props.row.name}/document`"

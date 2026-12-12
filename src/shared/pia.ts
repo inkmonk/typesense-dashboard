@@ -1,13 +1,14 @@
 import axios from 'axios';
 import type { AxiosResponse } from 'axios';
 
+import type { Role } from './gateway';
+
 /** Session issued by PIA (the Printo auth service). Tokens are PIA JWTs, not Typesense keys. */
 export interface PiaSession {
   access: string;
   refresh: string;
   fullName: string;
-  isOpsTeam: boolean;
-  isStaff: boolean;
+  role: Role;
 }
 
 export interface PiaGoogleAccount {
@@ -19,12 +20,6 @@ export type PiaLoginResult =
   | { status: 'ok'; session: PiaSession }
   | { status: 'select'; accounts: PiaGoogleAccount[] }
   | { status: 'error'; message: string };
-
-export interface PiaRoles {
-  fullName: string;
-  isOpsTeam: boolean;
-  isStaff: boolean;
-}
 
 // Never send cookies: PIA allows any origin, which browsers reject for credentialed requests.
 // validateStatus lets us read PIA's `{ detail }` error bodies instead of catching axios errors.
@@ -45,8 +40,7 @@ function toSession(data: any): PiaSession {
     access: data.access,
     refresh: data.refresh,
     fullName: data.full_name || '',
-    isOpsTeam: data.is_ops_team === true,
-    isStaff: data.is_staff === true,
+    role: 'readonly', // until the gateway says otherwise (gatewayMe)
   };
 }
 
@@ -94,18 +88,6 @@ export async function piaSelectGoogleAccount(
     password,
   });
   return toLoginResult(response);
-}
-
-/** Roles for a token, or null when PIA rejects it. Throws when PIA cannot be reached. */
-export async function piaVerify(access: string): Promise<PiaRoles | null> {
-  const response = await client.post('/auth/token-verify/', { token: access });
-  if (response.status === 401 || response.status === 403) return null;
-  if (response.status !== 200) throw new Error(`PIA token check failed (${response.status})`);
-  return {
-    fullName: response.data.full_name || '',
-    isOpsTeam: response.data.is_ops_team === true,
-    isStaff: response.data.is_staff === true,
-  };
 }
 
 /** A fresh access token, or null when the refresh token is rejected. */

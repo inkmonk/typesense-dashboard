@@ -57,10 +57,12 @@ export default defineRouter(function ({ store }) {
       nodeStore.setPreviousRoute(to);
       return { name: 'Login' };
     }
-    // Read-only users have no API Keys page and no Add Documents page.
+    // API Keys is admin only, Add Documents needs content rights, and the manager list exists
+    // only for PIA admins.
     if (
-      !nodeStore.canWrite &&
-      (to.path === '/apikeys' || /^\/collection\/[^/]+\/document$/.test(to.path))
+      (to.path === '/apikeys' && !nodeStore.canWrite) ||
+      (/^\/collection\/[^/]+\/document$/.test(to.path) && !nodeStore.canEditContent) ||
+      (to.path === '/managers' && nodeStore.piaSession?.role !== 'admin')
     ) {
       return { path: '/' };
     }

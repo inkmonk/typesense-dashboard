@@ -29,7 +29,8 @@ import { toCsv } from '@/shared/csv';
 import { LocalStorage, Notify } from 'quasar';
 import { acceptHMRUpdate, defineStore } from 'pinia';
 import { Api } from '@/shared/api';
-import { piaRefresh, piaTokenExpiresSoon, piaVerify } from '@/shared/pia';
+import { gatewayMe } from '@/shared/gateway';
+import { piaRefresh, piaTokenExpiresSoon } from '@/shared/pia';
 import type { PiaSession } from '@/shared/pia';
 
 export interface Health {
@@ -226,13 +227,20 @@ function state(): NodeStateInterface {
 export const useNodeStore = defineStore('node', {
   state,
   getters: {
-    // PIA users who are not staff get the read-only Typesense key from the gateway
-    isReadOnly(state): boolean {
-      return !!state.piaSession && !state.piaSession.isStaff;
-    },
-    // API-key and desktop sign-ins carry their own key, so they are treated as able to write
+    // Each PIA role gets its own Typesense key from the gateway. API-key and desktop sign-ins
+    // carry their own key, so they are treated as able to do everything.
     canWrite(state): boolean {
-      return !state.piaSession || state.piaSession.isStaff;
+      return !state.piaSession || state.piaSession.role === 'admin';
+    },
+    // documents, synonyms and curations
+    canEditContent(state): boolean {
+      return !state.piaSession || ['admin', 'manager'].includes(state.piaSession.role);
+    },
+    isManager(state): boolean {
+      return state.piaSession?.role === 'manager';
+    },
+    isReadOnly(): boolean {
+      return !this.canEditContent;
     },
     typesenseMajorVersion(): number {
       const version = this.data.debug?.version;
@@ -609,12 +617,14 @@ export const useNodeStore = defineStore('node', {
           if (!access) return this.endPiaSession('Your session has expired. Please sign in again.');
           session = { ...session, access };
         }
-        const roles = await piaVerify(session.access);
-        if (!roles) return this.endPiaSession('Your session has expired. Please sign in again.');
-        if (!roles.isOpsTeam) {
+        const me = await gatewayMe(session.access);
+        if (me === 'expired') {
+          return this.endPiaSession('Your session has expired. Please sign in again.');
+        }
+        if (me === 'denied') {
           return this.endPiaSession('Access denied: this dashboard is for the ops team.');
         }
-        this.setPiaSession({ ...session, fullName: roles.fullName, isStaff: roles.isStaff });
+        this.setPiaSession({ ...session, ...me });
         return true;
       } catch {
         // PIA unreachable: keep the session so a retry works, but do not connect unverified
@@ -630,18 +640,18 @@ export const useNodeStore = defineStore('node', {
     /** Completes a PIA sign-in: verifies the roles, then connects through the gateway. */
     async piaLogin(session: PiaSession): Promise<void> {
       try {
-        const roles = await piaVerify(session.access);
-        if (!roles) {
+        const me = await gatewayMe(session.access);
+        if (me === 'expired') {
           this.setError('PIA rejected this sign-in. Please try again.');
           return;
         }
-        if (!roles.isOpsTeam) {
+        if (me === 'denied') {
           this.setError('Access denied: this dashboard is for the ops team.');
           return;
         }
         this.setError(null);
         this.setForceRedirect(false);
-        this.setPiaSession({ ...session, fullName: roles.fullName, isStaff: roles.isStaff });
+        this.setPiaSession({ ...session, ...me });
         this.setNodeData({ apiKey: PIA_PLACEHOLDER_API_KEY, node: gatewayNodeConfig() });
         await this.connectionCheck();
       } catch {
@@ -867,7 +877,9 @@ export const useNodeStore = defineStore('node', {
           }
           if (this.currentCollection) {
             const existingSets = this.currentCollection.synonym_sets ?? [];
-            if (!existingSets.includes(setName)) {
+            if (!existingSets.includes(setName) && !this.canWrite) {
+              this.setError(`Saved. Ask an admin to link the set "${setName}" to this collection.`);
+            } else if (!existingSets.includes(setName)) {
               await this.api?.updateCollection(this.currentCollection.name, {
                 synonym_sets: [...existingSets, setName],
               });
@@ -905,6 +917,9 @@ export const useNodeStore = defineStore('node', {
           const set = await this.api?.getSynonymSet(payload.setName);
           if (!set) {
             throw new Error(`Synonym set ${payload.setName} not found`);
+          }
+          if (set.items.length <= 1 && !this.canWrite) {
+            throw new Error('Only an admin can delete the last synonym in a set.');
           }
           if (set.items.length <= 1) {
             await this.api?.deleteSynonymSet(payload.setName);
@@ -959,7 +974,9 @@ export const useNodeStore = defineStore('node', {
           }
           if (this.currentCollection) {
             const existingSets = this.currentCollection.curation_sets ?? [];
-            if (!existingSets.includes(setName)) {
+            if (!existingSets.includes(setName) && !this.canWrite) {
+              this.setError(`Saved. Ask an admin to link the set "${setName}" to this collection.`);
+            } else if (!existingSets.includes(setName)) {
               const curation_sets = [...existingSets, setName];
               await this.api?.updateCollection(this.currentCollection.name, {
                 curation_sets,
@@ -992,6 +1009,9 @@ export const useNodeStore = defineStore('node', {
           const set = await this.api?.getCurationSet(payload.setName);
           if (!set) {
             throw new Error(`Curation set ${payload.setName} not found`);
+          }
+          if ((set.items ?? []).length <= 1 && !this.canWrite) {
+            throw new Error('Only an admin can delete the last curation in a set.');
           }
           if ((set.items ?? []).length <= 1) {
             await this.api?.deleteCurationSet(payload.setName);

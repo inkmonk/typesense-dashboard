@@ -50,6 +50,14 @@
         <q-item-section> API Keys </q-item-section>
       </q-item>
 
+      <q-item v-if="store.piaSession?.role === 'admin'" v-ripple clickable to="/managers" exact>
+        <q-item-section avatar>
+          <q-icon name="sym_s_manage_accounts" />
+        </q-item-section>
+
+        <q-item-section> Managers </q-item-section>
+      </q-item>
+
       <q-item
         v-ripple
         clickable
@@ -197,7 +205,7 @@
       </q-item>
 
       <q-item
-        v-if="store.canWrite"
+        v-if="store.canEditContent"
         v-ripple
         clickable
         :to="`/collection/${currentCollection?.name}/document`"
