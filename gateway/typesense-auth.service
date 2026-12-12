@@ -15,6 +15,10 @@ ExecStart=/usr/bin/node /home/ubuntu/typesense-dashboard/gateway/auth-service.js
 Environment=PIA_API_URL=https://pia.printo.in/api/v1
 Environment=PORT=9177
 Environment=CACHE_MS=60000
+# the manager list; StateDirectory creates /var/lib/typesense-auth, writable by User
+StateDirectory=typesense-auth
+StateDirectoryMode=0700
+Environment=MANAGERS_FILE=/var/lib/typesense-auth/managers.json
 Restart=always
 RestartSec=2
 # holds no secrets, so keep it boxed in

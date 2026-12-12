@@ -1,11 +1,11 @@
 # Typesense gateway (PIA sign-in)
 
-Lets the dashboard sign in through PIA and keeps both Typesense keys on the server.
+Lets the dashboard sign in through PIA and keeps the Typesense keys on the server.
 
 ```
 Browser ──Authorization: Bearer <PIA JWT>──▶ nginx /v1/
                                               │ auth_request ─▶ auth-service (127.0.0.1:9177) ─▶ PIA token-verify
-                                              │   200 + X-Role: admin | readonly   (cached ~60s)
+                                              │   200 + X-Role: admin | manager | readonly   (PIA cached ~60s)
                                               │   401 bad token · 403 not ops team · 500 PIA down
                                               ▼
                               sets X-TYPESENSE-API-KEY from the role, strips the PIA token
@@ -18,6 +18,11 @@ Browser ──Authorization: Bearer <PIA JWT>──▶ nginx /v1/
 | `is_ops_team = false`                    | 403, never reaches Typesense |
 | `is_ops_team = true`, `is_staff = true`  | admin key                    |
 | `is_ops_team = true`, `is_staff = false` | read-only key                |
+| same, and on the dashboard's manager list | manager key                 |
+
+PIA has no manager role, so the dashboard keeps that list itself (`/var/lib/typesense-auth/managers.json`,
+keyed by PIA's user `id`). Admins edit it on the **Managers** page; a person appears there after their
+first sign-in. PIA still decides who gets in and who is an admin.
 
 Requests with **no** `Authorization` header keep working with their own `x-typesense-api-key`
 (the dashboard's "API key" tab, scripts). That is the `LEGACY` block in the nginx file; remove it
@@ -124,6 +129,50 @@ path. Removing those blocks, or rotating the old admin key before every consumer
 break them. Plan this separately (see "Not done yet" in `CLAUDE.md`): for example allow only the
 search endpoints without a token and send the sync through an internal address. The web build already
 hides the "API key" tab (`ENABLE_API_KEY_LOGIN`), which does not close the path.
+
+## Adding the manager role to a running gateway
+
+Do these in order, **before** running `./deploy.sh`: the new dashboard asks `/gateway/me` for your
+role and cannot sign anyone in without it.
+
+**1. Get the code:** `cd ~/typesense-dashboard && git pull --ff-only origin main`. The running
+service keeps its old code until step 4.
+
+**2. Create the manager key.** It can read what the read-only key reads, and also write documents,
+synonyms and curations. It cannot touch collections, schemas, API keys or server operations.
+
+```bash
+ADMIN=$(sudo awk -F'[ =]+' '/^api-key/ {print $2}' /etc/typesense/typesense-server.ini)
+curl -s -X POST http://127.0.0.1:8108/keys \
+  -H "X-TYPESENSE-API-KEY: $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"description":"dashboard manager","collections":["*"],"actions":[
+    "collections:list","collections:get","documents:*","synonyms:*","overrides:*",
+    "synonym_sets:*","curation_sets:*","aliases:list","aliases:get","stopwords:list","stopwords:get",
+    "presets:list","presets:get","analytics/rules:list","metrics.json:list","stats.json:list",
+    "debug:list"]}'
+unset ADMIN
+```
+
+The key is shown **once**, in `value`.
+
+**3. Add it to nginx:** `sudoedit /etc/nginx/conf.d/typesense-keys.conf` and add the line
+`manager "<the key>";` inside the `map`. Copy the `location /gateway/` block from
+`nginx/typesense.printo.in.conf` into the live site file (compare first with `diff`; don't overwrite
+local changes).
+
+**4. Restart and reload:**
+
+```bash
+sudo cp ~/typesense-dashboard/gateway/typesense-auth.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart typesense-auth
+sudo nginx -t && sudo systemctl reload nginx
+curl -s -o /dev/null -w '%{http_code}\n' https://typesense.printo.in/gateway/me   # expect 401
+```
+
+**5. Deploy the dashboard:** `./deploy.sh`.
+
+Way back: `./deploy.sh rollback` for the dashboard. The service and nginx changes can stay, the old
+dashboard does not use them; with an empty manager list everyone's access is what it was.
 
 ## Checks worth doing once
 

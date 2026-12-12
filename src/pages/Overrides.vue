@@ -6,7 +6,7 @@
     </q-banner>
     <template v-else>
     <q-expansion-item
-      v-if="store.canWrite"
+      v-if="store.canEditContent"
       v-model="state.expanded"
       expand-separator
       icon="sym_s_add_circle"
@@ -59,7 +59,7 @@
       bordered
       :filter="state.filter"
       :rows="store.data.overrides"
-      :columns="withoutActions(state.columns, store.canWrite)"
+      :columns="withoutActions(state.columns, store.canEditContent)"
       row-key="id"
       :visible-columns="visibleColumns"
     >
@@ -77,7 +77,7 @@
         <q-td class="text-right">
           <q-btn flat icon="sym_s_edit" title="Edit" @click="editOverride(props.row)"></q-btn>
           <q-btn
-            v-if="store.data.features.curationSets && !route.params.name && props.row._setName"
+            v-if="store.canWrite && store.data.features.curationSets && !route.params.name && props.row._setName"
             flat
             icon="sym_s_add_link"
             title="Link to collection"
@@ -143,7 +143,7 @@
       </q-card>
     </q-dialog>
 
-    <q-card v-if="store.data.features.curationSets && route.params.name" class="q-mt-md" flat bordered>
+    <q-card v-if="store.canWrite && store.data.features.curationSets && route.params.name" class="q-mt-md" flat bordered>
       <q-card-section class="row items-center q-gutter-md">
         <div class="text-subtitle2">Link existing global set to this collection</div>
         <q-select

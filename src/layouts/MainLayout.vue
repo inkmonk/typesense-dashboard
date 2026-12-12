@@ -16,6 +16,7 @@
         <q-chip v-if="store.isReadOnly" dense color="orange" text-color="white" icon="sym_s_lock">
           Read-only
         </q-chip>
+        <q-chip v-if="store.isManager" dense color="blue-grey" text-color="white">Manager</q-chip>
         <q-btn padding="xs md" flat dense no-caps>
           {{
             store.piaSession?.fullName ||

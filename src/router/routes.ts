@@ -8,6 +8,7 @@ const routes: RouteRecordRaw[] = [
       { path: '', component: () => import('@/pages/ServerStatus.vue') },
       { path: 'aliases', component: () => import('@/pages/Aliases.vue') },
       { path: 'apikeys', component: () => import('@/pages/ApiKeys.vue') },
+      { path: 'managers', component: () => import('@/pages/Managers.vue') },
       { path: 'analyticsrules', component: () => import('@/pages/AnalyticsRules.vue') },
       { path: 'searchpresets', component: () => import('@/pages/SearchPresets.vue') },
       { path: 'stopwords', component: () => import('@/pages/Stopwords.vue') },

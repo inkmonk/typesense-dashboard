@@ -125,6 +125,13 @@ export default defineConfig((ctx) => {
       proxy: {
         // same-origin /v1 and /pia for local testing against the live hosts (no CORS involved)
         '/v1': { target: 'https://typesense.printo.in', changeOrigin: true, secure: true },
+        // DEV_GATEWAY_TARGET points this at a locally run gateway/auth-service.js
+        '/gateway': import.meta.env.DEV_GATEWAY_TARGET
+          ? {
+              target: import.meta.env.DEV_GATEWAY_TARGET,
+              rewrite: (path: string) => path.replace(/^\/gateway/, ''),
+            }
+          : { target: 'https://typesense.printo.in', changeOrigin: true, secure: true },
         '/pia': {
           target: 'https://pia.printo.in',
           changeOrigin: true,

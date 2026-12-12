@@ -6,7 +6,7 @@
     </q-banner>
     <template v-else>
     <q-expansion-item
-      v-if="store.canWrite"
+      v-if="store.canEditContent"
       v-model="state.expanded"
       expand-separator
       icon="sym_s_add_circle"
@@ -98,7 +98,7 @@
       bordered
       :filter="state.filter"
       :rows="store.data.synonyms"
-      :columns="withoutActions(state.columns, store.canWrite)"
+      :columns="withoutActions(state.columns, store.canEditContent)"
       row-key="id"
       :pagination="{ rowsPerPage: 50, sortBy: 'name' }"
     >
@@ -116,7 +116,7 @@
         <q-td class="text-right">
           <q-btn flat icon="sym_s_edit" title="Edit" @click="editSynonym(props.row)"></q-btn>
           <q-btn
-            v-if="store.data.features.synonymSets && !route.params.name && props.row._setName"
+            v-if="store.canWrite && store.data.features.synonymSets && !route.params.name && props.row._setName"
             flat
             icon="sym_s_add_link"
             title="Link to collection"
@@ -164,7 +164,7 @@
       </q-card>
     </q-dialog>
 
-    <q-card v-if="store.data.features.synonymSets && route.params.name" class="q-mt-md" flat bordered>
+    <q-card v-if="store.canWrite && store.data.features.synonymSets && route.params.name" class="q-mt-md" flat bordered>
       <q-card-section class="row items-center q-gutter-md">
         <div class="text-subtitle2">Link existing global set to this collection</div>
         <q-select
